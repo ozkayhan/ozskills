@@ -72,12 +72,6 @@ progress_bar() {
 check_prerequisites() {
   log "INFO" "Ön koşullar kontrol ediliyor..."
 
-  # Check repo exists
-  if [ ! -d "$REPO" ]; then
-    log "ERROR" "Repo dizini bulunamadı: $REPO"
-    return 1
-  fi
-
   # Check source exists
   if [ ! -d "$SRC" ]; then
     log "ERROR" "Kaynak dizin bulunamadı: $SRC"
@@ -208,8 +202,16 @@ main() {
   echo "╚════════════════════════════════════════════════════════════╝"
   echo -e "${NC}"
 
-  REPO="$(cd "$(dirname "$0")/.." && pwd)"
-  SRC="$REPO/skills"
+  TMPDIR=$(mktemp -d)
+  trap "rm -rf '$TMPDIR'" EXIT
+
+  log "INFO" "GitHub'dan en güncel versiyon çekiliyor..."
+  if ! git clone --depth 1 https://github.com/ozkayhan/ozskills.git "$TMPDIR" 2>>"$LOG_FILE"; then
+    log "ERROR" "GitHub'dan clone başarısız"
+    exit 1
+  fi
+
+  SRC="$TMPDIR/skills"
   DST="$HOME/.claude/skills"
 
   # Prerequisites
