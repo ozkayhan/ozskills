@@ -77,18 +77,24 @@ git ls-files 2>/dev/null | head -400 || find . -type f -not -path '*/.git/*' | h
 
 Identify, from actual files (not assumptions):
 - **Project type & languages** — from manifests (`package.json`, `pyproject.toml`/`requirements.txt`, `go.mod`, `Cargo.toml`, `pom.xml`/`build.gradle`, `composer.json`, `Gemfile`, `*.csproj`, etc.) and file extensions.
-- **Tech stack & key dependencies** — read the manifest(s); note frameworks, runtimes, build tools, test runners.
-- **Entry points** — `main`, server bootstrap, CLI entry, `index.*`, route registration, app factory.
-- **Top-level structure** — what each major directory is for.
-- **Data model** — schemas, migrations, ORM models, `*.sql`, type definitions for core entities (only if present).
-- **Config & environment** — env vars, config files, feature flags (names only — never copy secret *values*).
-- **Architecture & boundaries** — how the pieces talk (HTTP, queue, RPC, imports), notable patterns, layering.
+- **Tech stack & key dependencies** — read the manifest(s); note frameworks, runtimes, build tools, test runners, key library versions.
+- **Entry points** — `main`, server bootstrap, CLI entry, `index.*`, route registration, app factory — follow the code to understand initialization flow.
+- **Top-level structure** — what each major directory is for; file layout and naming conventions.
+- **Data model** — schemas, migrations, ORM models, `*.sql`, type definitions for core entities; relationships and constraints.
+- **Config & environment** — env vars, config files, feature flags (names only — never copy secret *values*); which settings affect behavior.
+- **Architecture & boundaries** — how the pieces talk (HTTP, queue, RPC, imports), notable patterns, layering, and **why those boundaries exist**.
+- **Request/response flows** — trace a typical user request or operation through the codebase: entry → routing → business logic → persistence → response. Capture error cases and exceptions.
+- **State management** — where state lives, how it's initialized, persisted, and mutated. Concurrency and synchronization strategies if relevant.
 
-For anything non-trivial, open the actual files. Don't document a module from its name alone.
+**For anything non-trivial, open the actual files. Don't document a module from its name alone.** If architecture description will go in the docs, read the actual implementation and trace the flow to capture reality. A file name or directory structure is not a substitute for reading the code.
 
 For large or unfamiliar repos, this exploration is the expensive part — it parallelizes well. If subagents are available, fan out read-only exploration over independent subtrees (e.g. one per top-level dir) and merge findings. Each explorer returns facts grounded in files it read, not guesses.
 
 ### Phase 2 — Decide the doc set
+
+**Your goal: an LLM reading `valid-docs/` understands every fine-grained detail of the codebase and never needs to re-read the source.** Build docs thorough enough that nothing is lost in translation.
+
+Use Markdown fully — ASCII diagrams, tables, code blocks, lists, section hierarchy. No length limit for a given doc. "As long as it needs" not "as short as possible." A complex system's `architecture.md` may be 2000 words; a simple CLI's may be 200. Both are right if they capture reality completely.
 
 Always produce:
 - **`README.md`** — index + sync point + one-line pointer to each doc (the manifest a future agent reads first).
@@ -114,13 +120,15 @@ Prefer a handful of focused files over one giant file or dozens of tiny ones. Ea
 
 For each doc:
 - **Verify before you write.** If updating, check each existing claim against current code. Correct what drifted, delete what's gone, add what's new. If creating, ground every statement in a file you read.
-- **Be concrete and navigational.** Real paths (`src/auth/session.ts`), real names, real entry points. A future agent should be able to act on it without re-scanning. Prefer `path:symbol` references that point at where things live.
-- **Explain the why, not just the what** — especially in `architecture.md`. The reason a boundary exists is what saves the next reader.
+- **Be exhaustively detailed, not terse.** Include every important detail: state machine transitions, request/response shapes, error conditions, boundary cases, parameter constraints, timing assumptions, failure modes. An LLM reading this should never have to return to the source code for clarification. Use tables, ASCII diagrams, pseudocode blocks, state charts — whatever makes the detail clear.
+- **Be concrete and navigational.** Real paths (`src/auth/session.ts`), real names, real entry points, real function/method signatures. A future agent should be able to act on it without re-scanning. Prefer `path:symbol` references that point at where things live.
+- **Explain the why, not just the what** — especially in `architecture.md`. The reason a boundary exists is what saves the next reader. Include design trade-offs, constraints that motivated decisions, and failure cases that informed the design.
+- **Capture the fine-grained flow.** For non-trivial subsystems: data flow diagrams, call sequences, state transitions, fork/join points, exception paths, rollback behavior. If a future reader can't trace a request or a data mutation through the system from the docs alone, add more detail.
 - **Stay current-state.** Describe how it works now. Don't narrate history or migrations-in-progress unless that *is* the current reality.
 - **No secrets.** Reference env var *names* and config *keys*; never copy secret values, tokens, or credentials into docs.
 - **English always**, regardless of the repo's or user's language.
 
-Keep each file scannable: short sections, headings, tables/lists where they help. Write for an LLM and a new engineer at once.
+Keep each file *organized* with clear sections and headings, but don't limit depth. Write for an LLM first (completeness, fine grain) and a new engineer second (scannability). If a section grows to 50 lines of dense material, add subsection headers; if it stays cohesive, let it breathe.
 
 ### Phase 4 — Stamp the sync point
 
