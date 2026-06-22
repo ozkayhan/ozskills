@@ -17,7 +17,8 @@ The job is not "write some docs once." It is **reconcile docs with reality and g
 1. `valid-docs/` exists at the repo root with a complete, accurate doc set for *this* codebase.
 2. Every statement in every doc reflects the code as it is **now** — no stale claims, no references to deleted/renamed paths.
 3. `valid-docs/README.md` records a **sync point** (the git commit the docs describe + date) so the next run can tell what changed.
-4. You can state plainly: the docs are current. If anything was too large/ambiguous to fully verify, say so explicitly in the closing summary rather than implying full coverage.
+4. **`valid-docs/` is the single source of truth — there is exactly one doc home in the repo.** Any pre-existing documentation folder (`docs/`, `documentation/`, `wiki/`, etc.) has been folded in and then removed, so the repo is never left with two parallel doc sets the reader has to choose between.
+5. You can state plainly: the docs are current. If anything was too large/ambiguous to fully verify, say so explicitly in the closing summary rather than implying full coverage.
 
 ## Operating principle: agnostic, evidence-first
 
@@ -27,7 +28,7 @@ Do not assume a stack. Detect it. A doc file exists only if the codebase justifi
 
 ## Workflow
 
-### Phase 0 — Locate the repo root and any existing docs
+### Phase 0 — Locate the repo root and ALL existing docs
 
 Find the repo root (where `valid-docs/` belongs):
 
@@ -35,20 +36,28 @@ Find the repo root (where `valid-docs/` belongs):
 git rev-parse --show-toplevel 2>/dev/null || pwd
 ```
 
-Then check current state:
+Then survey **every** place documentation could already live — not just `valid-docs/`:
 
 ```bash
+# the canonical set (if a prior run made it)
 ls -la valid-docs/ 2>/dev/null && echo "--- existing index ---" && cat valid-docs/README.md 2>/dev/null
+# any OTHER pre-existing doc home — evidence AND a duplication risk to resolve
+find . -maxdepth 2 -not -path '*/.git/*' -type d \( -iname docs -o -iname doc -o -iname documentation -o -iname wiki \) 2>/dev/null
+# root-level long-form docs (ARCHITECTURE.md, DESIGN.md, etc. — README excluded, it stays)
+ls *.md 2>/dev/null
 ```
 
-Three scenarios, all handled the same way downstream:
-- **No `valid-docs/`** → full build.
-- **Partial** (some files, or no recorded sync point) → fill gaps + verify what's there.
-- **Stale** (sync point recorded, code has moved on) → diff and reconcile.
+Scenarios, all handled the same way downstream — and all converge on **one** doc home (`valid-docs/`):
+- **No docs anywhere** → full build.
+- **`valid-docs/` partial** (some files, or no recorded sync point) → fill gaps + verify what's there.
+- **`valid-docs/` stale** (sync point recorded, code has moved on) → diff and reconcile.
+- **Docs exist elsewhere** (`docs/`, `documentation/`, root `ARCHITECTURE.md`, …) → treat them as **evidence** in Phase 1, fold every still-true claim into `valid-docs/`, then remove the old set in Phase 5. Never leave two parallel doc folders behind.
 
 ### Phase 1 — Read the codebase reality
 
 Build a real picture before writing anything. Use git when available; fall back to `find`/`ls` otherwise.
+
+**Read any pre-existing docs found in Phase 0 first** — `docs/`, `documentation/`, root `ARCHITECTURE.md`, an old `valid-docs/`. They are **evidence, not truth**: a fast index of what the authors thought mattered and why. Mine them for rationale and pointers, then verify every claim against current code before it survives into `valid-docs/`. Discard whatever no longer matches.
 
 Detect the **sync delta** if a prior sync point exists. The index stores the commit the docs describe (see Phase 4). Compare it to now:
 
@@ -155,8 +164,9 @@ Before declaring done, do a verification sweep — this is what backs the "100% 
 - **Delta check** — everything in the `git diff` since the previous sync point is reflected: new modules documented, removed ones deleted, changed behavior updated.
 - **Manifest check** — `tech-stack.md` matches the actual dependency manifest(s).
 - **Index check** — `README.md` lists exactly the files that exist in `valid-docs/`, no more, no less, and the sync point is the current HEAD.
+- **Single-source check** — only **once** `valid-docs/` has passed every check above and is the verified, most-current, most-complete set, remove any other pre-existing doc home found in Phase 0 (`docs/`, `documentation/`, `wiki/`, root `ARCHITECTURE.md`, …) so the repo has exactly one doc folder. Confirm their true content already lives in `valid-docs/` before deleting; do the deletion yourself — no approval needed — and record in the closing summary exactly what was removed. (Leave `README.md` and license/contributing files in place; they are not docs sets.)
 
-Then write a closing summary to the user: what was created vs updated, the sync point, and — honestly — any area too large or ambiguous to fully verify. If everything checks out, say so plainly: the docs are current as of `<sha>`.
+Then write a closing summary to the user: what was created vs updated, **which old doc locations were absorbed and deleted**, the sync point, and — honestly — any area too large or ambiguous to fully verify. If everything checks out, say so plainly: `valid-docs/` is the single source of truth and is current as of `<sha>`.
 
 ---
 
