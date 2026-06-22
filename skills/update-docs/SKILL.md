@@ -1,0 +1,167 @@
+---
+name: update-docs
+description: Build and refresh a self-contained `valid-docs/` folder of Markdown files that fully describe a codebase — overview, tech stack, architecture, code map, data model, and per-area docs (frontend/backend/etc.) — so a future LLM can read `valid-docs/` instead of the whole repo and know exactly what lives where and how it works. Works on ANY project (web app, CLI, library, mobile, backend service, monorepo) and is fully language/framework agnostic. Use this skill whenever the user wants project documentation created, updated, refreshed, synced, or brought up to date; whenever they mention `valid-docs`, a "code map", "architecture docs", documenting the codebase, "make the docs current", or stale/missing/outdated documentation; and whenever the codebase has changed and the docs should catch up — even if they don't say the word "docs". The skill detects whether docs are missing, partial, or stale and guarantees the result reflects the current code.
+metadata:
+  homepage: https://github.com/ (ozskills)
+  audience: any repository
+---
+
+# update-docs
+
+Produce a `valid-docs/` directory at the repo root: one folder of Markdown files that, read together, describe the **entire** current codebase — what it is, what it's built with, how it's structured, where every important thing lives, and how it works. The goal is token efficiency: a future agent reads `valid-docs/` first and jumps straight to the right file/module instead of scanning the whole tree.
+
+The job is not "write some docs once." It is **reconcile docs with reality and guarantee they are current.** Old docs are evidence, not truth — every claim gets verified against the code that exists right now.
+
+## When you finish, this must be true
+
+1. `valid-docs/` exists at the repo root with a complete, accurate doc set for *this* codebase.
+2. Every statement in every doc reflects the code as it is **now** — no stale claims, no references to deleted/renamed paths.
+3. `valid-docs/README.md` records a **sync point** (the git commit the docs describe + date) so the next run can tell what changed.
+4. You can state plainly: the docs are current. If anything was too large/ambiguous to fully verify, say so explicitly in the closing summary rather than implying full coverage.
+
+## Operating principle: agnostic, evidence-first
+
+Do not assume a stack. Detect it. A doc file exists only if the codebase justifies it — a CLI tool gets no `frontend.md`; a pure library gets no `deployment.md`. Adapt the doc set to what you find. Never invent architecture that isn't in the code.
+
+---
+
+## Workflow
+
+### Phase 0 — Locate the repo root and any existing docs
+
+Find the repo root (where `valid-docs/` belongs):
+
+```bash
+git rev-parse --show-toplevel 2>/dev/null || pwd
+```
+
+Then check current state:
+
+```bash
+ls -la valid-docs/ 2>/dev/null && echo "--- existing index ---" && cat valid-docs/README.md 2>/dev/null
+```
+
+Three scenarios, all handled the same way downstream:
+- **No `valid-docs/`** → full build.
+- **Partial** (some files, or no recorded sync point) → fill gaps + verify what's there.
+- **Stale** (sync point recorded, code has moved on) → diff and reconcile.
+
+### Phase 1 — Read the codebase reality
+
+Build a real picture before writing anything. Use git when available; fall back to `find`/`ls` otherwise.
+
+Detect the **sync delta** if a prior sync point exists. The index stores the commit the docs describe (see Phase 4). Compare it to now:
+
+```bash
+# Files changed since the docs were last synced (PREV_SHA from valid-docs/README.md):
+git diff --stat <PREV_SHA>..HEAD 2>/dev/null
+git log --oneline <PREV_SHA>..HEAD 2>/dev/null
+```
+
+Changed files tell you *where to focus*. They do **not** let you skip verification of unchanged areas — a doc can be wrong even if its code never moved (it may have been wrong from the start). Treat the delta as a priority signal, not a whitelist.
+
+Map the structure and stack:
+
+```bash
+git ls-files 2>/dev/null | head -400 || find . -type f -not -path '*/.git/*' | head -400
+```
+
+Identify, from actual files (not assumptions):
+- **Project type & languages** — from manifests (`package.json`, `pyproject.toml`/`requirements.txt`, `go.mod`, `Cargo.toml`, `pom.xml`/`build.gradle`, `composer.json`, `Gemfile`, `*.csproj`, etc.) and file extensions.
+- **Tech stack & key dependencies** — read the manifest(s); note frameworks, runtimes, build tools, test runners.
+- **Entry points** — `main`, server bootstrap, CLI entry, `index.*`, route registration, app factory.
+- **Top-level structure** — what each major directory is for.
+- **Data model** — schemas, migrations, ORM models, `*.sql`, type definitions for core entities (only if present).
+- **Config & environment** — env vars, config files, feature flags (names only — never copy secret *values*).
+- **Architecture & boundaries** — how the pieces talk (HTTP, queue, RPC, imports), notable patterns, layering.
+
+For anything non-trivial, open the actual files. Don't document a module from its name alone.
+
+For large or unfamiliar repos, this exploration is the expensive part — it parallelizes well. If subagents are available, fan out read-only exploration over independent subtrees (e.g. one per top-level dir) and merge findings. Each explorer returns facts grounded in files it read, not guesses.
+
+### Phase 2 — Decide the doc set
+
+Always produce:
+- **`README.md`** — index + sync point + one-line pointer to each doc (the manifest a future agent reads first).
+- **`overview.md`** — what this project is, who/what it's for, the 30-second mental model.
+- **`tech-stack.md`** — languages, frameworks, key libraries, build/test/run tooling, versions where they matter.
+- **`architecture.md`** — high-level structure, the major components and how they interact, key design decisions and *why* (capture rationale where the code or commit history reveals it).
+- **`code-map.md`** — the navigation file. Directory-by-directory / module-by-module: what lives where, entry points, where to go to change X. This is the highest-value file for token efficiency — be concrete with real paths.
+
+Add **only if the codebase justifies them**:
+- `frontend.md` — UI structure, components, routing, state, styling (if there's a UI).
+- `backend.md` — services, request lifecycle, business logic layout (if there's server-side logic).
+- `api.md` — endpoints/contracts, RPC, GraphQL schema, public surface (if an API exists).
+- `data-model.md` — entities, relationships, schema, migrations (if there's persistent data).
+- `data-flow.md` — how data moves through the system (if non-obvious).
+- `testing.md` — how tests are organized and run (if a test suite exists).
+- `deployment.md` — build/release/runtime, CI, infra, env config (if deployment artifacts exist).
+- `conventions.md` — coding conventions, patterns, gotchas a contributor must know.
+- Domain-specific files for whatever the project actually is.
+
+Prefer a handful of focused files over one giant file or dozens of tiny ones. Each file should stand alone and be worth loading on its own.
+
+### Phase 3 — Write / reconcile each doc
+
+For each doc:
+- **Verify before you write.** If updating, check each existing claim against current code. Correct what drifted, delete what's gone, add what's new. If creating, ground every statement in a file you read.
+- **Be concrete and navigational.** Real paths (`src/auth/session.ts`), real names, real entry points. A future agent should be able to act on it without re-scanning. Prefer `path:symbol` references that point at where things live.
+- **Explain the why, not just the what** — especially in `architecture.md`. The reason a boundary exists is what saves the next reader.
+- **Stay current-state.** Describe how it works now. Don't narrate history or migrations-in-progress unless that *is* the current reality.
+- **No secrets.** Reference env var *names* and config *keys*; never copy secret values, tokens, or credentials into docs.
+- **English always**, regardless of the repo's or user's language.
+
+Keep each file scannable: short sections, headings, tables/lists where they help. Write for an LLM and a new engineer at once.
+
+### Phase 4 — Stamp the sync point
+
+The sync point is what makes "are these current?" answerable next time. Put it at the top of `valid-docs/README.md`:
+
+```bash
+git rev-parse HEAD 2>/dev/null   # the commit the docs now describe
+```
+
+`README.md` structure:
+
+```markdown
+# valid-docs — <project name>
+
+> **Synced to:** `<full-commit-sha>` (`<short-sha>`) — <YYYY-MM-DD>
+> Regenerate/refresh with the `update-docs` skill. These docs describe the
+> codebase at the commit above; if HEAD has moved, re-run to reconcile.
+
+Read this folder before exploring the source — it maps the whole codebase.
+
+## Documents
+- [overview.md](overview.md) — what this project is
+- [tech-stack.md](tech-stack.md) — languages, frameworks, tooling
+- [architecture.md](architecture.md) — components, boundaries, decisions
+- [code-map.md](code-map.md) — where everything lives (start here to navigate)
+- <one line per other doc that exists>
+```
+
+Use today's date from context if git/date is unavailable. If the repo is not a git repo, record `Synced to: (non-git working tree) — <date>` and note that the next run must diff by reading, not by commit.
+
+### Phase 5 — Final guarantee pass
+
+Before declaring done, do a verification sweep — this is what backs the "100% current" claim:
+
+- **Path check** — every file path referenced in the docs still exists:
+  ```bash
+  # spot-check referenced paths; none should be missing
+  ```
+  Resolve or remove any dead reference.
+- **Coverage check** — every major top-level directory / module appears somewhere in `code-map.md` (or is deliberately, explicitly out of scope, e.g. vendored deps).
+- **Delta check** — everything in the `git diff` since the previous sync point is reflected: new modules documented, removed ones deleted, changed behavior updated.
+- **Manifest check** — `tech-stack.md` matches the actual dependency manifest(s).
+- **Index check** — `README.md` lists exactly the files that exist in `valid-docs/`, no more, no less, and the sync point is the current HEAD.
+
+Then write a closing summary to the user: what was created vs updated, the sync point, and — honestly — any area too large or ambiguous to fully verify. If everything checks out, say so plainly: the docs are current as of `<sha>`.
+
+---
+
+## Notes
+
+- **Idempotent by design.** Running twice with no code changes should produce no meaningful diff. Running after changes should touch only what changed plus the sync point.
+- **Don't over-document.** The docs are a map, not a copy of the code. If a future reader can get it faster from the file itself, point there instead of transcribing it.
+- **`.gitignore`:** mention to the user whether `valid-docs/` should be committed (usually yes — it's shared project knowledge) but don't decide for them.
