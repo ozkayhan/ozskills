@@ -9,8 +9,9 @@ description: >
   karşılıkları ("stage commit push", "commit and push all changes", "open a PR
   and merge", "ship it") dahil. Git değişikliklerini teslim etmekle ilgili her
   istekte bu skill'i kullan; kullanıcı tek tek adımları yazmak yerine tek komutla
-  bitirmek istiyor.
-allowed-tools: Bash(git *), Bash(gh *)
+  bitirmek istiyor. "shipoz cs", "cs", "changeset", "changeset at",
+  "changeset push" gibi ifadelerde changeset oluşturup zinciri çalıştır.
+allowed-tools: Bash(git *), Bash(gh *), Bash(pnpm *), Bash(npx *)
 ---
 
 # shipoz
@@ -26,6 +27,7 @@ teslim ritüelini tek tetiklemeye indirmek. Kullanıcı hız ve otonomi istiyor;
 | `shipoz` / "stage commit push" / "commit push" / "pushla" / "bitir" | stage → commit → push |
 | `shipoz pr` / "commit push pr" / "pr aç" | stage → commit → push → PR aç |
 | `shipoz merge` / "merge" / "maine mergele" / "...pr merge" | stage → commit → push → PR aç → PR'ı merge et |
+| `shipoz cs` / "cs" / "changeset" / "changeset at" / "changeset push" | changeset → stage → commit → push → PR aç |
 
 Belirsizse **varsayılan = stage + commit + push** (en sık kullanılan). PR/merge
 sadece kullanıcı açıkça istediğinde.
@@ -33,6 +35,15 @@ sadece kullanıcı açıkça istediğinde.
 ## Akış
 
 Sırayla, durmadan çalıştır. Her adımı `git` ile yap, çıktıyı yorumla, devam et.
+
+### 0. Changeset (yalnızca `cs` argümanı varsa)
+Paket yöneticisini tespit et: `pnpm-lock.yaml` varsa `pnpm changeset add`,
+yoksa `npx changeset add`. Bu komut interaktif çalışır — kullanıcı paket seçip
+açıklama yazar; bitmesini bekle. Tamamlandıktan sonra `.changeset/*.md` dosyası
+oluşur, kalan zincir (stage → commit → push → PR) normal devam eder.
+
+`.changeset/` dizini yoksa veya komut bulunamazsa: DUR ve kullanıcıya bildir.
+Kurulum talimatı verme — kurulum kararı kullanıcının.
 
 ### 1. Nerede çalışıyorsan orada teslim et
 `git rev-parse --abbrev-ref HEAD` ile mevcut branch'i bul. **Branch'i sorgulama,
@@ -101,6 +112,7 @@ PR aç (6. adım) → `gh pr merge --merge` ile PR'ı merge et. Yani daima
 ## Çıktı
 Akış boyunca sessiz kal; **sadece en sonda tek satır özet** ver:
 `commit <kısa-sha> · push ✓ · PR #<n> · merged` (yapılan adımlar kadarını).
+`cs` akışında: `changeset ✓ · commit <kısa-sha> · push ✓ · PR #<n>`.
 Hata olursa hangi adımda durduğunu ve nedenini tek cümleyle söyle.
 
 ## Özet kural
